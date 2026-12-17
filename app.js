@@ -863,11 +863,20 @@ async function deleteFile(path) {
 function selectFile(path) {
   const proj = getCurrentProject();
   if (!proj || !(path in proj.files)) return;
-  syncEditorToProject();
+
+  // 切り替える前に、現在開いているファイルの最新内容を保存しておく
+  if (proj.activeFile && proj.activeFile in proj.files && proj.activeFile !== path) {
+    proj.files[proj.activeFile] = view.state.doc.toString();
+  }
+
   proj.activeFile = path;
+  if (!Array.isArray(proj.openTabs)) {
+    proj.openTabs = [];
+  }
   if (!proj.openTabs.includes(path)) {
     proj.openTabs.push(path);
   }
+
   saveStore();
   renderWorkspace();
   setEditorFile(path, proj.files[path]);
