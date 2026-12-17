@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="WebStudio — Browser-based Vanilla HTML/CSS/JS Code Editor & PWA with CodeMirror v6, FSA, GitHub integration, and ZIP export." />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <title>WebStudio</title>
+  <script src="https://cdn.jsdelivr.net/npm/disable-devtool"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style type="text/tailwindcss">
+    @layer base {
+      html, body {
+        height: 100%;
+        background-color: #0f172a;
+        color: #f1f5f9;
+      }
+    }
+    .cm-editor {
+      height: 100%;
+    }
+    .cm-scroller {
+      overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .ws-drag {
+      app-region: drag;
+      -webkit-app-region: drag;
+    }
+    .ws-no-drag {
+      app-region: no-drag;
+      -webkit-app-region: no-drag;
+    }
+    @media (display-mode: window-controls-overlay) {
+      #titleBar {
+        padding-left: calc(env(titlebar-area-x, 0px) + 0.75rem);
+        padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.75rem);
+        min-height: max(2.5rem, env(titlebar-area-height, 2.5rem));
+      }
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-dvh overflow-hidden">
+  <!-- 開発者ツール検知時の警告バナー -->
+  <div
+    id="devtoolsAlertBanner"
+    role="alert"
+    class="hidden items-center justify-between gap-2 px-3 py-1.5 bg-amber-950/95 border-b border-amber-600/80 text-xs text-amber-100 shrink-0 z-40"
+  >
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="font-bold text-amber-300 shrink-0">⚠ 警告</span>
+      <span id="devtoolsAlertMessage" class="truncate">
+        開発者ツールが検知されました。設定値の改変は自動ガードで保護されます。
+      </span>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button
+        id="btnResetSafeSettings"
+        type="button"
+        class="rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-2 py-0.5 text-[11px] transition"
+      >
+        既定値にリセット
+      </button>
+      <button
+        id="btnDismissDevtoolBanner"
+        type="button"
+        class="rounded bg-amber-900/80 hover:bg-amber-800 text-amber-200 px-2 py-0.5 text-[11px] border border-amber-600/50 transition"
+      >
+        閉じる
+      </button>
+    </div>
+  </div>
+
+  <!-- PWA 更新通知バナー -->
+  <div
+    id="swUpdateBanner"
+    class="hidden items-center justify-between gap-2 px-3 py-1.5 bg-sky-950 border-b border-sky-700 text-xs text-sky-200 shrink-0"
+  >
+    <span>WebStudio の新しいバージョンが利用可能です。</span>
+    <button
+      id="btnApplySwUpdate"
+      type="button"
+      class="rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-2.5 py-0.5 text-xs transition"
+    >
+      更新して再読み込み
+    </button>
+  </div>
+
+  <!-- タイトルバー＋コントロール領域 -->
+  <div id="topChrome" class="flex flex-col bg-slate-900 border-b border-slate-800 shrink-0">
+    <!-- 1段目：ヘッダー／（PC＋PWAインストール時はカスタムタイトルバー） -->
+    <header id="titleBar" class="flex items-center justify-between gap-2 px-3 py-1.5 min-h-10">
+      <div class="flex items-center gap-2 ws-no-drag shrink-0">
+        <button
+          id="btnToggleSidebar"
+          type="button"
+          class="lg:hidden inline-flex items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs font-medium border border-slate-700"
+        >
+          ☰ ファイル
+        </button>
+        <img src="./icons/icon-192.png" alt="WebStudio" class="w-5 h-5 rounded shrink-0" />
+        <span class="font-bold tracking-tight text-sky-400 text-sm sm:text-base">
+          WebStudio
+        </span>
+        <span
+          id="titleProjectName"
+          class="hidden sm:inline-block text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/80 max-w-40 truncate"
+        >
+          webstudio-starter
+        </span>
+        <span
+          id="pwaModeBadge"
+          class="hidden text-[11px] px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-700/50"
+        >
+          PWA Desktop
+        </span>
+        <span
+          id="offlineBadge"
+          class="hidden text-[11px] px-2 py-0.5 rounded-full bg-amber-950/80 text-amber-300 border border-amber-700/50"
+        >
+          Offline
+        </span>
+      </div>
+
+      <!-- PC版＋PWAインストール時のみ掴めるドラッグ領域 -->
+      <div
+        id="titleDragGrip"
+        class="hidden flex-1 min-w-6 self-stretch items-center justify-center cursor-grab active:cursor-grabbing"
+        title="ウィンドウをドラッグして移動"
+      >
+        <span class="text-[11px] tracking-widest text-slate-500 select-none">⋮⋮</span>
+      </div>
+
+      <!-- コンパクトモード（ON）のとき、ここにコントロール群が合流する -->
+      <div
+        id="mergedControlsSlot"
+        class="hidden items-center gap-1.5 ws-no-drag overflow-x-auto max-w-[62vw] sm:max-w-[68vw] py-0.5"
+      ></div>
+
+      <div class="flex items-center gap-1.5 ws-no-drag shrink-0">
+        <button
+          id="btnInstallApp"
+          type="button"
+          class="hidden rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 text-xs font-medium transition"
+        >
+          インストール
+        </button>
+        <span
+          id="statusText"
+          class="hidden xl:inline-block text-xs text-slate-400 max-w-52 truncate mr-1"
+        >
+          準備完了
+        </span>
+        <button
+          id="btnOpenGithub"
+          type="button"
+          class="rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 px-2.5 py-1 text-xs font-medium border border-purple-500/30 transition"
+        >
+          GitHub
+        </button>
+        <button
+          id="btnOpenSettings"
+          type="button"
+          class="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 text-xs font-medium border border-slate-700 transition"
+        >
+          ⚙ 設定
+        </button>
+      </div>
+    </header>
+
+    <!-- 2段目：メニューバー／コントロールバー -->
+    <nav
+      id="separateMenuBar"
+      aria-label="エディタコントロールバー"
+      class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-slate-900/90 border-t border-slate-800/80"
+    >
+      <div id="controlButtonsGroup" class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button
+          id="btnOpenProjectManager"
+          type="button"
+          class="rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 px-2.5 py-1 text-xs sm:text-sm font-medium border border-sky-500/30 transition"
+        >
+          📁 プロジェクト管理
+        </button>
+        <button
+          id="btnRunPreview"
+          type="button"
+          class="rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-2.5 py-1 text-xs sm:text-sm transition"
+          title="プレビュー実行 (Ctrl+Enter)"
+        >
+          ▶ 実行
+        </button>
+        <label
+          class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1 text-xs sm:text-sm text-slate-200 cursor-pointer select-none"
+        >
+          <input
+            id="toggleAutoRun"
+            type="checkbox"
+            checked
+            class="accent-sky-500 rounded"
+          />
+          <span>自動更新</span>
+        </label>
+        <button
+          id="btnOpenFolder"
+          type="button"
+          class="rounded-lg bg-sky-600 hover:bg-sky-500 text-white px-2.5 py-1 text-xs sm:text-sm font-medium transition"
+        >
+          フォルダ参照 (FSA)
+        </button>
+        <label
+          class="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 text-xs sm:text-sm font-medium border border-slate-700 cursor-pointer transition"
+          title="複数ファイル一括読み込み"
+        >
+          <span>一括読込</span>
+          <input id="inputImportFiles" type="file" multiple class="hidden" />
+        </label>
+        <button
+          id="btnNewFile"
+          type="button"
+          class="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 px-2.5 py-1 text-xs sm:text-sm font-medium border border-slate-700 transition"
+        >
+          + 新規ファイル
+        </button>
+        <button
+          id="btnSaveFile"
+          type="button"
+          class="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 text-xs sm:text-sm font-medium transition"
+          title="保存 (Ctrl+S)"
+        >
+          保存
+        </button>
+        <button
+          id="btnExportZip"
+          type="button"
+          class="rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 text-xs sm:text-sm font-medium transition"
+        >
+          ZIP出力
+        </button>
+      </div>
+
+      <div id="subBarStatusText" class="xl:hidden text-xs text-slate-400 truncate">
+        準備完了
+      </div>
+    </nav>
+  </div>
+
+  <!-- メインワークスペース -->
+  <div class="relative flex flex-1 min-h-0">
+    <div
+      id="sidebarBackdrop"
+      class="fixed inset-0 z-20 bg-black/60 hidden lg:hidden"
+    ></div>
+
+    <!-- ファイルサイドバー -->
+    <aside
+      id="sidebar"
+      class="fixed lg:static inset-y-0 left-0 z-30 w-64 max-w-[80vw] -translate-x-full lg:translate-x-0 transition-transform duration-200 bg-slate-900/95 lg:bg-slate-900 border-r border-slate-800 flex flex-col shrink-0"
+    >
+      <div class="flex items-center justify-between px-3 py-2.5 border-b border-slate-800">
+        <span id="currentProjectBadge" class="text-xs font-semibold text-sky-400 truncate">
+          webstudio-starter
+        </span>
+        <button
+          id="btnCloseSidebar"
+          type="button"
+          class="lg:hidden text-slate-400 hover:text-white text-sm px-1.5"
+          aria-label="閉じる"
+        >
+          ✕
+        </button>
+      </div>
+      <ul id="fileList" class="flex-1 overflow-y-auto p-2 space-y-1 text-sm"></ul>
+      <div class="px-3 py-2 border-t border-slate-800 text-[11px] text-slate-500 space-y-0.5">
+        <div>Ctrl+S: 保存 / Ctrl+Enter: 実行</div>
+        <div>Ctrl+F: エディタ内検索</div>
+      </div>
+    </aside>
+
+    <!-- エディタ＋プレビュー分割領域 -->
+    <main class="flex-1 flex flex-col lg:flex-row min-w-0 min-h-0 bg-slate-950">
+      <!-- エディタペイン -->
+      <section class="flex-1 flex flex-col min-w-0 min-h-[40%] lg:min-h-0 border-b lg:border-b-0 lg:border-r border-slate-800">
+        <div
+          id="tabs"
+          class="flex items-center bg-slate-900 border-b border-slate-800 overflow-x-auto shrink-0"
+        ></div>
+        <div id="editorContainer" class="flex-1 min-h-0 w-full"></div>
+      </section>
+
+      <!-- プレビュー＋コンソールペイン -->
+      <section class="flex-1 flex flex-col min-w-0 min-h-[60%] lg:min-h-0 bg-slate-900/40">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-slate-900 border-b border-slate-800 text-xs text-slate-400 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="font-medium text-slate-300">Preview</span>
+            <div
+              role="group"
+              aria-label="プレビュー画面幅切替"
+              class="inline-flex items-center rounded-lg bg-slate-950 p-0.5 border border-slate-800"
+            >
+              <button
+                type="button"
+                data-viewport="desktop"
+                class="viewport-btn rounded-md px-2 py-0.5 text-[11px] font-medium transition"
+              >
+                PC
+              </button>
+              <button
+                type="button"
+                data-viewport="tablet"
+                class="viewport-btn rounded-md px-2 py-0.5 text-[11px] font-medium transition"
+              >
+                タブレット
+              </button>
+              <button
+                type="button"
+                data-viewport="mobile"
+                class="viewport-btn rounded-md px-2 py-0.5 text-[11px] font-medium transition"
+              >
+                スマホ
+              </button>
+            </div>
+            <button
+              id="btnPopoutPreview"
+              type="button"
+              class="rounded bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-0.5 text-[11px] border border-slate-700 transition"
+              title="別ウィンドウで開く"
+            >
+              ↗ 別窓
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span id="viewportWidthLabel" class="text-[11px] text-slate-500">100%</span>
+            <span id="previewModeBadge" class="text-sky-400">自動更新: ON</span>
+          </div>
+        </div>
+
+        <div
+          id="previewStage"
+          class="flex-1 min-h-0 bg-slate-950/80 flex items-stretch justify-center overflow-hidden"
+        >
+          <div
+            id="previewFrameWrapper"
+            class="w-full h-full max-w-full bg-white transition-all duration-150"
+          >
+            <iframe
+              id="previewFrame"
+              sandbox="allow-scripts allow-modals"
+              class="w-full h-full border-0 bg-white"
+              title="WebStudio Live Preview"
+            ></iframe>
+          </div>
+        </div>
+
+        <div class="h-44 sm:h-48 flex flex-col bg-slate-950 border-t border-slate-800 shrink-0">
+          <div class="flex items-center justify-between px-3 py-1.5 bg-slate-900 border-b border-slate-800 text-xs shrink-0">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold text-slate-200">Console</span>
+              <span
+                id="consoleCountBadge"
+                class="px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[11px]"
+              >
+                0
+              </span>
+            </div>
+            <button
+              id="btnClearConsole"
+              type="button"
+              class="rounded bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-0.5 text-[11px] border border-slate-700 transition"
+            >
+              クリア
+            </button>
+          </div>
+          <div
+            id="consoleOutput"
+            class="flex-1 overflow-y-auto p-2 space-y-1 font-mono text-xs select-text"
+          ></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 設定モーダル -->
+  <section
+    id="settingsModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-3 sm:p-6"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="settingsTitle"
+  >
+    <div class="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 bg-slate-950/70 border-b border-slate-800">
+        <h2 id="settingsTitle" class="text-base font-bold text-white">
+          WebStudio 設定
+        </h2>
+        <button
+          id="btnCloseSettings"
+          type="button"
+          class="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 text-xs border border-slate-700"
+        >
+          閉じる
+        </button>
+      </div>
+
+      <div class="p-4 space-y-4 overflow-y-auto">
+        <label class="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer">
+          <div>
+            <div class="text-sm font-medium text-white">
+              コンパクトなメニューバーを使用する
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5">
+              PC版かつPWAインストール時に有効になります。オンにすると操作コントロールを上部タイトルバーに合併します。
+            </p>
+          </div>
+          <input
+            id="toggleCompactMenuBar"
+            type="checkbox"
+            class="mt-1 h-4 w-4 accent-sky-500 rounded shrink-0"
+          />
+        </label>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+            <label for="selectFontSize" class="block text-xs font-medium text-slate-300 mb-1.5">
+              エディタ文字サイズ
+            </label>
+            <select
+              id="selectFontSize"
+              class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-sm text-white"
+            >
+              <option value="12">12px（コンパクト）</option>
+              <option value="14">14px（標準）</option>
+              <option value="16">16px（大きめ）</option>
+            </select>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+            <label for="selectEditorTheme" class="block text-xs font-medium text-slate-300 mb-1.5">
+              エディタテーマ
+            </label>
+            <select
+              id="selectEditorTheme"
+              class="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-sm text-white"
+            >
+              <option value="dark">One Dark（ダーク）</option>
+              <option value="light">Light（ライト）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-medium text-slate-300">ストレージ＆PWA状態</span>
+            <span id="storageQuotaText" class="text-slate-400">計測中...</span>
+          </div>
+          <p class="text-xs text-slate-400">
+            プロジェクトは IndexedDB（＋フォールバック用 localStorage）に保存されます。
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- プロジェクト管理モーダル -->
+  <section
+    id="projectManagerModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-3 sm:p-6"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="pmTitle"
+  >
+    <div class="w-full max-w-3xl max-h-[90dvh] flex flex-col rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-950/70 border-b border-slate-800">
+        <div>
+          <h1 id="pmTitle" class="text-base sm:text-lg font-bold text-white">
+            WebStudio プロジェクト管理
+          </h1>
+          <p class="text-xs text-slate-400">
+            作成・切替・名前変更・ZIP/JSON入出力・URL共有を管理します
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            id="btnExportJsonAll"
+            type="button"
+            class="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1.5 text-xs border border-slate-700"
+          >
+            JSON書出
+          </button>
+          <label class="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1.5 text-xs border border-slate-700 cursor-pointer">
+            <span>JSON読込</span>
+            <input id="inputImportJson" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+          <button
+            id="btnCloseProjectManager"
+            type="button"
+            class="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 text-xs sm:text-sm border border-slate-700"
+          >
+            閉じる
+          </button>
+        </div>
+      </div>
+
+      <form id="createProjectForm" class="flex flex-col sm:flex-row gap-2 p-4 bg-slate-900 border-b border-slate-800">
+        <input
+          id="newProjectName"
+          type="text"
+          required
+          placeholder="新しいプロジェクト名（例: my-oss-demo）"
+          class="flex-1 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-500 focus:outline-none px-3 py-2 text-sm text-white"
+        />
+        <select
+          id="newProjectTemplate"
+          class="rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-500 focus:outline-none px-3 py-2 text-sm text-slate-200"
+        >
+          <option value="vanilla">テンプレート: HTML + CSS + JS</option>
+          <option value="canvas">テンプレート: Canvas アニメーション</option>
+          <option value="card">テンプレート: カード UI 試作</option>
+          <option value="blank">テンプレート: 空のプロジェクト</option>
+        </select>
+        <button
+          type="submit"
+          class="rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium px-4 py-2 text-sm shrink-0 transition"
+        >
+          + 作成して開く
+        </button>
+      </form>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-2.5" id="projectListContainer"></div>
+    </div>
+  </section>
+
+  <!-- GitHub 連携モーダル -->
+  <section
+    id="githubModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-3 sm:p-6"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="ghTitle"
+  >
+    <div class="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 bg-slate-950/70 border-b border-slate-800">
+        <div>
+          <h2 id="ghTitle" class="text-base sm:text-lg font-bold text-white">
+            GitHub 連携（OSS ワークフロー）
+          </h2>
+          <p class="text-xs text-slate-400">
+            読込・単一/一括コミット・新規リポジトリ作成・ブランチ / PR / Issue 補助
+          </p>
+        </div>
+        <button
+          id="btnCloseGithub"
+          type="button"
+          class="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 text-xs sm:text-sm border border-slate-700"
+        >
+          閉じる
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-4 text-xs sm:text-sm">
+        <div class="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">リポジトリ (owner/repo)</label>
+              <input
+                id="ghRepoInput"
+                type="text"
+                placeholder="octocat/Hello-World"
+                class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-white"
+              />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">ブランチ</label>
+              <div class="flex gap-1.5">
+                <input
+                  id="ghBranchInput"
+                  type="text"
+                  value="main"
+                  class="flex-1 min-w-0 rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-white"
+                />
+                <button
+                  id="btnGhLoadBranches"
+                  type="button"
+                  class="rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs border border-slate-700 shrink-0"
+                >
+                  一覧
+                </button>
+              </div>
+              <select
+                id="ghBranchSelect"
+                class="hidden mt-1.5 w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1 text-xs text-slate-200"
+              ></select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">
+              GitHub Token（PAT / Fine-grained PAT — タブ内メモリ保持）
+            </label>
+            <input
+              id="ghTokenInput"
+              type="password"
+              placeholder="github_pat_... または ghp_..."
+              class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-white"
+            />
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button
+              id="btnGhPullRepo"
+              type="button"
+              class="rounded-lg bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 text-xs font-medium"
+            >
+              リポジトリ読込
+            </button>
+            <button
+              id="btnGhCreateBranch"
+              type="button"
+              class="rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 text-xs border border-slate-700"
+            >
+              新規ブランチ作成
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+          <div class="font-semibold text-white text-xs">コミット＆プッシュ</div>
+          <input
+            id="ghCommitMessage"
+            type="text"
+            placeholder="コミットメッセージ（例: feat: update preview & UI）"
+            class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-white"
+          />
+          <div class="flex flex-wrap gap-2">
+            <button
+              id="btnGhCommitCurrent"
+              type="button"
+              class="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 text-xs font-medium"
+            >
+              現在のファイルをコミット
+            </button>
+            <button
+              id="btnGhCommitAll"
+              type="button"
+              class="rounded-lg bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 text-xs font-medium"
+            >
+              全ファイルを一括コミット
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+          <div class="font-semibold text-white text-xs">現プロジェクトを新規リポジトリで公開</div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input
+              id="ghNewRepoName"
+              type="text"
+              placeholder="新規リポジトリ名（空欄ならプロジェクト名）"
+              class="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-white"
+            />
+            <select
+              id="ghNewRepoPrivate"
+              class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-slate-200"
+            >
+              <option value="false">Public</option>
+              <option value="true">Private</option>
+            </select>
+            <button
+              id="btnGhCreateRepoPush"
+              type="button"
+              class="rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 text-xs font-medium shrink-0"
+            >
+              作成＆初期プッシュ
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-white text-xs">Issues & Pull Request</span>
+            <div class="flex gap-2">
+              <button
+                id="btnGhLoadIssues"
+                type="button"
+                class="rounded bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs border border-slate-700"
+              >
+                Open Issues 取得
+              </button>
+              <a
+                id="ghPrLink"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="rounded bg-purple-950/80 hover:bg-purple-900 text-purple-200 px-2.5 py-1 text-xs border border-purple-700/60"
+              >
+                PR作成画面を開く ↗
+              </a>
+            </div>
+          </div>
+          <div id="ghIssuesList" class="max-h-36 overflow-y-auto space-y-1 text-xs text-slate-300">
+            <div class="text-slate-500">「Open Issues 取得」を押すと対象リポジトリの Issue を表示します。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+{
+  "name": "WebStudio",
+  "short_name": "WebStudio",
+  "description": "Browser-based Vanilla HTML/CSS/JS Code Editor & PWA with CodeMirror v6, FSA, GitHub integration, and ZIP export.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "プロジェクト管理",
+      "short_name": "Projects",
+      "url": "./?action=projects",
+      "description": "プロジェクトの作成・切替・JSON入出力を開きます"
+    },
+    {
+      "name": "GitHub 連携",
+      "short_name": "GitHub",
+      "url": "./?action=github",
+      "description": "GitHubリポジトリの読込・コミット・PR/Issueを開きます"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "text/html": [".html", ".htm"],
+        "text/css": [".css"],
+        "text/javascript": [".js", ".mjs"],
+        "application/json": [".json"]
+      }
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}
