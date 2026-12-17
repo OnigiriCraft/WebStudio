@@ -958,13 +958,15 @@ function renderWorkspace() {
   (proj?.openTabs ?? []).forEach((path) => {
     if (!(path in proj.files)) return;
     const active = path === proj.activeFile;
-    const tab = document.createElement("div");
+        const tab = document.createElement("div");
     tab.setAttribute("data-tab-path", path);
     tab.className = `group flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm border-r border-slate-800 cursor-pointer shrink-0 transition ${
       active
         ? "bg-slate-950 text-white border-b-2 border-b-sky-400"
         : "bg-slate-900 text-slate-400 hover:text-slate-200 hover:bg-slate-800/70"
     }`;
+    tab.addEventListener("click", () => selectFile(path));
+
 
     const label = document.createElement("span");
     label.className = "flex items-center gap-1";
