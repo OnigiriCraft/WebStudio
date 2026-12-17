@@ -730,12 +730,20 @@ const view = new EditorView({
 });
 
 function setEditorFile(filename, content) {
+  const nextText = typeof content === "string" ? content : "";
   runtime.isSyncingEditor = true;
-  view.dispatch({
-    changes: { from: 0, to: view.state.doc.length, insert: content ?? "" },
-    effects: languageCompartment.reconfigure(getLanguageExtension(filename)),
-  });
-  runtime.isSyncingEditor = false;
+  try {
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: view.state.doc.length,
+        insert: nextText,
+      },
+      effects: languageCompartment.reconfigure(getLanguageExtension(filename || "")),
+    });
+  } finally {
+    runtime.isSyncingEditor = false;
+  }
 }
 
 window.addEventListener("keydown", (e) => {
